@@ -1,8 +1,5 @@
 # Käyttöjärjestelmät ja systeemiohjelmointi – harjoitustyöt
 
-Ratkaisut kurssin miniprojekteihin (pohjana OSTEP-kirjan projektit,
-https://github.com/remzi-arpacidusseau/ostep-projects).
-
 | Kansio | Projekti | Ohjelmat |
 |---|---|---|
 | `project1-reverse/` | Project 1: Warmup to C and Unix programming | `reverse` |
@@ -32,4 +29,4 @@ make -C project5-pzip
 ./punzip out.z ...
 ```
 
-Tarkempi kuvaus toteutuksesta on kunkin lähdekooditiedoston alussa olevassa kommentissa.
+Tarkempi kuvaus toteutuksesta on kunkin lähdekooditiedoston kommenteissa.

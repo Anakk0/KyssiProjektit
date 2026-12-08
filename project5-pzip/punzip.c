@@ -38,10 +38,11 @@
 #define RECORD_SIZE 5 /* sizeof(int) + sizeof(char) */
 #define RECORDS_PER_CHUNK (64 * 1024)
 
+/* Yksi muistivälitettyyn tiedostoon perustuva purkuosuus. */
 typedef struct {
-    const unsigned char *data; /* first record of this chunk */
+    const unsigned char *data;
     size_t nrecords;
-    char *out;      /* expanded output (filled by worker) */
+    char *out;
     size_t outlen;
     int done;
 } chunk_t;
@@ -52,6 +53,7 @@ static size_t next_chunk = 0;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t chunk_done = PTHREAD_COND_INITIALIZER;
 
+/* Tulosta virhe, lopeta ohjelma ja anna virhekoodi 1. */
 static void die(const char *msg)
 {
     printf("%s\n", msg);
@@ -66,10 +68,9 @@ static void *xmalloc(size_t n)
     return p;
 }
 
-/* Expand all records of one chunk into ch->out. */
+/* Laske ensin tuloksen koko ja täytä sitten purkupuskuri. */
 static void expand_chunk(chunk_t *ch)
 {
-    /* First pass: compute output size so we allocate exactly once. */
     size_t total = 0;
     for (size_t r = 0; r < ch->nrecords; r++) {
         int count;
@@ -78,7 +79,6 @@ static void expand_chunk(chunk_t *ch)
             total += (size_t)count;
     }
 
-    /* Second pass: fill the buffer with memset (fast block fill). */
     char *out = xmalloc(total ? total : 1);
     size_t pos = 0;
     for (size_t r = 0; r < ch->nrecords; r++) {
@@ -94,6 +94,7 @@ static void expand_chunk(chunk_t *ch)
     ch->outlen = total;
 }
 
+/* Työntekijäsäie purkaa aina seuraavan varatun osan. */
 static void *worker(void *arg)
 {
     (void)arg;
@@ -119,7 +120,7 @@ int main(int argc, char *argv[])
     if (argc < 2)
         die("punzip: file1 [file2 ...]");
 
-    /* ---- 1. Map files, count chunks ---- */
+    /* Jokaiselle tiedostolle tallennetaan muistiväli ja tietuemäärä. */
     int nfiles = argc - 1;
     unsigned char **maps = xmalloc(nfiles * sizeof(unsigned char *));
     size_t *sizes = xmalloc(nfiles * sizeof(size_t));
@@ -145,10 +146,10 @@ int main(int argc, char *argv[])
         nchunks += (nrecs[f] + RECORDS_PER_CHUNK - 1) / RECORDS_PER_CHUNK;
     }
 
-    /* ---- 2. Build chunk list in output order ---- */
     chunks = calloc(nchunks ? nchunks : 1, sizeof(chunk_t));
     if (chunks == NULL)
         die("punzip: malloc failed");
+    /* Jaa koko 5-tavuinen tietue tiedostoissaan purkuosiin. */
     size_t k = 0;
     for (int f = 0; f < nfiles; f++) {
         for (size_t r = 0; r < nrecs[f]; r += RECORDS_PER_CHUNK) {
@@ -160,7 +161,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    /* ---- 3. Start workers ---- */
+    /* Käytä yhtä säiettä per suoritettava prosessori. */
     int nthreads = get_nprocs();
     if (nthreads < 1)
         nthreads = 1;
@@ -169,7 +170,7 @@ int main(int argc, char *argv[])
         if (pthread_create(&tids[t], NULL, worker, NULL) != 0)
             die("punzip: pthread_create failed");
 
-    /* ---- 4. Write output in order ---- */
+    /* Pääsäie odottaa ja kirjoittaa osuudet alkuperäisessä järjestyksessä. */
     for (size_t i = 0; i < nchunks; i++) {
         pthread_mutex_lock(&lock);
         while (!chunks[i].done)
@@ -181,7 +182,6 @@ int main(int argc, char *argv[])
         chunks[i].out = NULL;
     }
 
-    /* ---- 5. Clean up ---- */
     for (int t = 0; t < nthreads; t++)
         pthread_join(tids[t], NULL);
     for (int f = 0; f < nfiles; f++)
