@@ -7,3 +7,4 @@ pzip
 punzip
 *.o
 *.z
+.DS_Store
