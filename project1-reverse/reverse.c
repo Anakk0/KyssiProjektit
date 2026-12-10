@@ -27,6 +27,8 @@
  */
 
 #define _GNU_SOURCE /* for getline() on older glibc */
+
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -80,8 +82,6 @@ int main(int argc, char *argv[])
     }
 
     if (argc == 3) {
-        /* Check BEFORE opening the output, because fopen("w")
-         * would truncate the input file if they are the same. */
         if (same_file(argv[1], argv[2]))
             die("Input and output file must differ");
         out = fopen(argv[2], "w");
@@ -100,6 +100,8 @@ int main(int argc, char *argv[])
     size_t bufsize = 0;
     ssize_t len;
 
+    errno = 0;
+
     while ((len = getline(&buf, &bufsize, in)) != -1) {
         /* Grow the array if it is full (doubling strategy). */
         if (count == capacity) {
@@ -109,12 +111,14 @@ int main(int argc, char *argv[])
                 die("malloc failed");
             lines = tmp;
         }
-        /* Store the line; getline's buffer is handed over and a new
-         * one will be allocated for the next line. */
+
         lines[count++] = buf;
         buf = NULL;
         bufsize = 0;
+        errno = 0;
     }
+    if (errno == ENOMEM)
+        die("malloc failed");
     free(buf);
 
     /* ---- 3. Print lines in reverse order ---- */
